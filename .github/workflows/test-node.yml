@@ -1,0 +1,48 @@
+name: Test node
+on:
+  workflow_dispatch:
+    inputs:
+      domain:
+        description: node domain
+        required: true
+        default: throbbing-leaf-6lqew0a3.sin.unikraft.app
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DOMAIN: ${{ inputs.domain }}
+      NODE_UUID: ${{ secrets.NODE_UUID }}
+      NODE_WS_PATH: ${{ secrets.NODE_WS_PATH }}
+      NODE_XHTTP_PATH: ${{ secrets.NODE_XHTTP_PATH }}
+    steps:
+      - name: Install xray
+        run: |
+          curl -fsSL -o /tmp/xray.zip https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip
+          unzip -o /tmp/xray.zip -d /tmp/xray >/dev/null
+          /tmp/xray/xray version
+      - name: Test WS and XHTTP exit IP
+        run: |
+          cat > /tmp/test.py <<'PY'
+          import json, os, subprocess, time, sys
+          domain=os.environ['DOMAIN']; uuid=os.environ['NODE_UUID']
+          def run(name, port, network, path, socks):
+              stream={"network":network,"security":"tls","tlsSettings":{"serverName":domain}}
+              if network=="ws": stream["wsSettings"]={"path":path,"headers":{"Host":domain}}
+              else: stream["xhttpSettings"]={"path":path,"host":domain,"mode":"auto"}
+              cfg={"log":{"loglevel":"warning"},"inbounds":[{"port":socks,"listen":"127.0.0.1","protocol":"socks","settings":{"udp":True}}],"outbounds":[{"protocol":"vless","settings":{"vnext":[{"address":domain,"port":port,"users":[{"id":uuid,"encryption":"none"}]}]},"streamSettings":stream}]}
+              open(f'/tmp/{name}.json','w').write(json.dumps(cfg))
+              p=subprocess.Popen(['/tmp/xray/xray','run','-c',f'/tmp/{name}.json'])
+              try:
+                  time.sleep(3)
+                  r=subprocess.run(['curl','-sS','--max-time','25','--socks5-hostname',f'127.0.0.1:{socks}','https://api.ipify.org'],capture_output=True,text=True)
+                  print(name,'exit_ip=',r.stdout.strip(),'rc=',r.returncode,'err=',r.stderr.strip())
+                  return r.returncode==0 and bool(r.stdout.strip())
+              finally:
+                  p.terminate()
+          ok1=run('ws',443,'ws',os.environ['NODE_WS_PATH'],1080)
+          ok2=run('xhttp',8443,'xhttp',os.environ['NODE_XHTTP_PATH'],1081)
+          print('WS_OK',ok1,'XHTTP_OK',ok2)
+          sys.exit(0 if ok1 else 1)
+          PY
+          python3 /tmp/test.py
