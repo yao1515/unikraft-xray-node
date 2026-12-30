@@ -30,7 +30,7 @@ jobs:
               stream={"network":network,"security":"tls","tlsSettings":{"serverName":domain}}
               if network=="ws": stream["wsSettings"]={"path":path,"headers":{"Host":domain}}
               else: stream["xhttpSettings"]={"path":path,"host":domain,"mode":"auto"}
-              cfg={"log":{"loglevel":"warning"},"inbounds":[{"port":socks,"listen":"127.0.0.1","protocol":"socks","settings":{"udp":True}}],"outbounds":[{"protocol":"vless","settings":{"vnext":[{"address":domain,"port":port,"users":[{"id":uuid,"encryption":"none"}]}]},"streamSettings":stream}]}
+              cfg={"log":{"loglevel":"warning"},"inbounds":[{"port":socks,"listen":"127.0.0.1","protocol":"socks","settings":{"udp":True}}],"outbounds":[{"protocol":"vless","settings":{"address":domain,"port":port,"id":uuid,"encryption":"none"},"streamSettings":stream}]}
               open(f'/tmp/{name}.json','w').write(json.dumps(cfg))
               p=subprocess.Popen(['/tmp/xray/xray','run','-c',f'/tmp/{name}.json'])
               try:
